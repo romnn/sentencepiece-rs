@@ -386,8 +386,8 @@ impl SentencePieceModel {
     }
 
     /// Optimized BPE encoding:
-    /// - Uses a reusable String for merge key lookups (avoids format!() alloc per pair)
-    /// - Marks dead slots instead of Vec::remove() (avoids O(n) shift per merge)
+    /// - Uses a reusable String for merge key lookups (avoids `format!()` per pair)
+    /// - Keeps the symbol vector compact so each merge exposes the next real neighbor pair
     fn encode_bpe(&self, normalized: &str) -> Vec<Token> {
         if normalized.is_empty() {
             return Vec::new();
@@ -442,18 +442,17 @@ impl SentencePieceModel {
                 );
             }
 
-            // Merge: append right piece into left's allocation.
+            // Keep adjacency compact like upstream SentencePiece so later merges
+            // see the new left/right neighbors immediately.
             let right_piece = symbols[right].piece.clone();
             symbols[left].piece.push_str(&right_piece);
             symbols[left].freeze = false;
-            symbols[right].piece.clear(); // mark slot as dead
+            symbols.remove(right);
         }
 
         let mut output = Vec::new();
         for symbol in &symbols {
-            if !symbol.piece.is_empty() {
-                self.resegment_bpe(&symbol.piece, &reverse_merge, &mut output);
-            }
+            self.resegment_bpe(&symbol.piece, &reverse_merge, &mut output);
         }
         output
     }
